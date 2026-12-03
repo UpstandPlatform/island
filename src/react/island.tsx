@@ -19,6 +19,7 @@ import {
   type IslandPosition,
   type IslandSurface,
   type IslandTheme,
+  type IslandVisibility,
 } from "../core/types";
 import {
   useIsland,
@@ -68,6 +69,8 @@ export interface IslandProps extends Omit<HTMLAttributes<HTMLDivElement>, "title
   roundness?: number;
   /** Smooth 120Hz width/height auto-morphing on content changes. Expanded panels animate both grid tracks in CSS. Default `true`. */
   autoMorph?: boolean;
+  /** `"notifications"` renders nothing, leaving only toasts. Inherits from provider/store. */
+  visibility?: IslandVisibility;
   /** Replaces the title + badge region, e.g. to wrap them in a link. Use `<IslandTitle>` inside. */
   children?: ReactNode;
 }
@@ -78,6 +81,14 @@ export interface IslandProps extends Omit<HTMLAttributes<HTMLDivElement>, "title
  * Glass + Dock mode + RTL + 120Hz spring physics), or style `[data-island…]` yourself.
  */
 export const Island = forwardRef<HTMLDivElement, IslandProps>(function Island(
+  { visibility: visibilityProp, ...props },
+  forwarded,
+) {
+  const visibility = useIslandLayoutField("visibility", visibilityProp);
+  return visibility === "notifications" ? null : <IslandCapsule ref={forwarded} {...props} />;
+});
+
+const IslandCapsule = forwardRef<HTMLDivElement, Omit<IslandProps, "visibility">>(function IslandCapsule(
   {
     leading,
     title,
@@ -122,7 +133,7 @@ export const Island = forwardRef<HTMLDivElement, IslandProps>(function Island(
   const explicitTheme = themeProp !== undefined || config.theme !== undefined || store.hasLayoutOverride("theme");
   const resolvedDir = useIslandDirection(dirProp);
   const motionAdapter = useIslandMotion(motionProp);
-  const isDark = useResolvedDarkTheme(explicitTheme ? theme : "system", ref);
+  const isDark = useResolvedDarkTheme(explicitTheme ? theme : "inherit", ref);
   const glass = glassProp ?? config.glass;
   const roundness = roundnessProp ?? config.roundness;
   const edges = getPositionEdges(position);
@@ -444,7 +455,7 @@ export const IslandDockItem = forwardRef<HTMLButtonElement, IslandDockItemProps>
       <span data-island-dock-icon="" aria-hidden="true">{icon}</span>
       {showLabel && label && <span data-island-dock-label="">{label}</span>}
       {children}
-      {badge !== undefined && badge !== false && (
+      {badge !== undefined && badge !== null && badge !== false && (
         <span data-island-dock-badge="" data-dot={badge === true ? "" : undefined} aria-hidden="true">
           {badge === true ? null : badge}
         </span>

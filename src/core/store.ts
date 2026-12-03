@@ -16,6 +16,7 @@ import type {
   IslandToastMessage,
   IslandToastOptions,
   IslandToastType,
+  IslandVisibility,
 } from "./types";
 
 export const DEFAULT_DURATIONS: Readonly<Record<IslandToastType, number | null>> = {
@@ -34,6 +35,7 @@ export const DEFAULT_LAYOUT: Readonly<IslandLayoutState> = Object.freeze({
   surface: "solid",
   dir: "auto",
   theme: "dark",
+  visibility: "always",
 });
 
 /** Snapshot used on the server and before anything happens. Never mutated. */
@@ -53,7 +55,7 @@ const HAPTIC_FOR: Partial<Record<IslandToastType, IslandHaptic>> = {
   warning: "warning",
 };
 
-const LAYOUT_KEYS = ["position", "mode", "surface", "dir", "theme"] as const;
+const LAYOUT_KEYS = ["position", "mode", "surface", "dir", "theme", "visibility"] as const;
 
 export type IslandToastInput = IslandToastOptions & { type?: IslandToastType };
 
@@ -71,6 +73,7 @@ export interface IslandStore {
   setSurface: (surface: IslandSurface) => void;
   setDir: (dir: IslandDirection) => void;
   setTheme: (theme: IslandTheme) => void;
+  setVisibility: (visibility: IslandVisibility) => void;
   /** Whether a layout key has been explicitly configured on this store. */
   hasLayoutOverride: (key: keyof IslandLayoutState) => boolean;
 
@@ -393,7 +396,9 @@ export function createIslandStore(initial: IslandStoreOptions = {}): IslandStore
   function resume() {
     if (!paused) return;
     paused = false;
-    if (visible) startTimer(remaining);
+    // A timer paused at its deadline has 0ms left, which `startTimer` would treat as sticky.
+    const expired = remaining === 0 && visible?.duration !== null && visible?.duration !== 0;
+    if (visible) startTimer(expired ? 1 : remaining);
   }
 
   function busy(label: string | null = null) {
@@ -461,6 +466,7 @@ export function createIslandStore(initial: IslandStoreOptions = {}): IslandStore
     setSurface: (surface) => setLayout({ surface }),
     setDir: (dir) => setLayout({ dir }),
     setTheme: (theme) => setLayout({ theme }),
+    setVisibility: (visibility) => setLayout({ visibility }),
     hasLayoutOverride: (key) => explicitLayout.has(key),
     busy,
     show,

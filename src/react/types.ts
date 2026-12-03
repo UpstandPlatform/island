@@ -38,6 +38,8 @@ export interface IslandToastEngineProps {
   motion: IslandMotionAdapter;
   dir: "ltr" | "rtl";
   theme: IslandTheme;
+  /** False when `theme` is only the built-in default, so an ancestor theme applies. */
+  explicitTheme?: boolean;
   roundness: number;
   /** CSS length from the vertical viewport edge to the island's edge (safe area + gap). */
   inset: string;

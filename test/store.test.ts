@@ -396,6 +396,7 @@ describe("SSR", () => {
       surface: "solid",
       dir: "auto",
       theme: "dark",
+      visibility: "always",
     });
     expect(Object.isFrozen(before)).toBe(true);
   });
@@ -413,5 +414,27 @@ describe("SSR", () => {
     expect(g.window).toBeUndefined();
     const mod = await import("../src/core");
     expect(typeof mod.islandCore.toast.success).toBe("function");
+  });
+});
+
+describe("visibility and paused timers", () => {
+  test("visibility is a layout setting", () => {
+    const store = createIslandStore();
+    expect(store.getSnapshot().visibility).toBe("always");
+    createIslandApi(() => store).setVisibility("notifications");
+    expect(store.getSnapshot().visibility).toBe("notifications");
+    expect(createIslandStore({ visibility: "notifications" }).getServerSnapshot().visibility).toBe("notifications");
+  });
+
+  test("a toast paused exactly at its deadline still times out after resume", () => {
+    const time = fakeTime();
+    let late = 0;
+    const store = createIslandStore({ now: () => time.now() + late, timers: time.timers });
+    store.show({ title: "Late", duration: 1000 });
+    late = 1500; // the clock passed the deadline, the timer has not fired yet
+    store.pause();
+    store.resume();
+    time.advance(1);
+    expect(store.getSnapshot().toast).toBeNull();
   });
 });
