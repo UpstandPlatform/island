@@ -12,7 +12,7 @@ A customizable, zero-dependency dynamic island, dock, and gooey toast system for
 
 - **Zero dependencies & layered architecture.** Framework-free core (`@upstand/island/core`), pluggable 120Hz motion engine (`@upstand/island/motion`), headless React primitives (`@upstand/island`), optional stylesheet (`@upstand/island/island.css`), and optional [sileo](https://github.com/hiaaryan/sileo) engine adapter (`@upstand/island/sileo`).
 - **120Hz physics & pluggable motion adapters.** Exact analytical spring solver (`60Hz` / `120Hz` / `240Hz+`) with 6 presets (`bouncy`, `smooth`, `snappy`, `elastic`, `gentle`, `instant`) plus `createSpringMotion`, `createEasingMotion`, `createCssMotion`, and the open `IslandMotionAdapter` interface.
-- **Solid & live Liquid Glass.** Switch globally, per component, or per toast between crisp `solid` capsules and GPU-accelerated refractive `liquid-glass` surfaces with Fresnel bevel, chromatic edge dispersion, specular rim, and dark/light/system themes.
+- **Solid & live Liquid Glass.** Switch globally, per component, or per toast between crisp `solid` capsules and refractive `liquid-glass` surfaces that bend the page at the rim, with a specular edge, readable tint, fallbacks for every browser, and dark/light/system themes.
 - **6-position system & Dock mode.** Anchor to `top-left`, `top-center`, `top-right`, `bottom-left`, `bottom-center`, or `bottom-right` (with automatic upward expansion from the bottom), and switch between `"floating"` capsules and edge-attached `"dock"` bars with `<IslandDock>`, `<IslandDockItem>`, and `<IslandDockDivider>`.
 - **Full RTL & viewport-safe expansion.** `dir="auto" | "ltr" | "rtl"` watches ancestor `[dir]` live, mirrors headers/progress sweeps, and keeps `[data-island-anchor]` pinned so top/bottom expanded panels never go off-screen.
 - **SSR safe & accessible.** Stable `getServerSnapshot()`, zero `window` access on import, polite/assertive live regions, reduced-motion fallbacks, and `inert` isolation when hidden or collapsed.
@@ -79,7 +79,7 @@ With Tailwind v4, import the stylesheet into a layer so your utility classes ove
 
 The island coordinates all resting bars, docks, busy indicators, expanded drawers, and morphing toasts around a shared store and aligned viewport coordinates:
 
-1. **Single-capsule takeover & viewport-safe anchoring.** `<Island>` mounts inside `[data-island-anchor]`, pinning the bar height at the header/footer edge so `top-*` expands strictly downward and `bottom-*` expands strictly upward (clamped cleanly to available viewport height with internal scrolling). When a toast opens, `<Island>` sets `data-hidden`, `aria-hidden="true"`, and `inert` while `<IslandToaster>` morphs at the exact same anchor.
+1. **Single-capsule takeover & viewport-safe anchoring.** `<Island>` mounts inside `[data-island-anchor]`, pinning the bar height at the header/footer edge so `top-*` expands strictly downward and `bottom-*` expands strictly upward (clamped cleanly to available viewport height with internal scrolling). When a toast opens, it grows out of the island's exact box; the island sets `data-hidden`, `aria-hidden="true"`, and `inert` until the toast has shrunk back into it.
 2. **Analytic C1 gooey geometry.** `DefaultIslandToastEngine` renders C1-continuous cubic Bezier shoulders (`buildGooeyPath` + `computePillX`) driven at the display refresh rate via direct DOM/SVG updates (`useMotionController`), supporting fade/slide crossfade headers, autopilot expand/collapse, collapse-before-swap transitions, and velocity-tracked swipe-to-dismiss with spring return.
 3. **Ref-counted busy & slot stacks.** Concurrent `island.busy(label)` calls and `useIslandSlot(key, value)` registrations follow last-in-first-out ownership, restoring earlier labels or slot values automatically on completion/unmount.
 
@@ -89,9 +89,9 @@ The island coordinates all resting bars, docks, busy indicators, expanded drawer
 
 ## Visual Showcase
 
-### Ref-counted busy sweep & spring-shaped expandable drawer
+### Ref-counted busy sweep & expandable drawer
 
-`island.busy()` crossfades stacked task labels and sweeps `<IslandProgress />`; `<Island expanded={...} open autoMorph />` animates its width and height through spring-shaped CSS grid tracks, avoiding competing size measurements during repeated open/close. Islands without an expanded panel use configurable spring physics to morph intrinsic content changes. Leading and trailing slots stay fixed under flex pressure.
+`island.busy()` crossfades stacked task labels and sweeps `<IslandProgress />`; `<Island expanded={...} open autoMorph />` springs its width, height and corners from wherever they are, so it can be interrupted at any point. Content keeps its final layout and is revealed, so text never stretches. Leading and trailing slots stay fixed under flex pressure.
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/UpstandPlatform/island/main/assets/busy-and-expand.gif" alt="Stacked busy activity labels and spring-shaped autoMorph drawer" width="680" />
@@ -199,15 +199,29 @@ Choose `surface="solid"` (default) or `surface="liquid-glass"` on `<IslandProvid
   theme="system" // "dark" | "light" | "system"
   roundness={18}
   glass={{
-    blur: 14,         // px backdrop blur (default ~11-12px)
-    saturation: 1.9,  // backdrop color saturation (default 1.8-1.85)
-    refraction: 1.15, // inner Fresnel bevel strength
+    quality: "auto",  // "auto" | "lens" | "blur" | "solid"
+    blur: 14,         // px backdrop blur (default 16, or 4 under the lens)
+    saturation: 1.8,  // backdrop color saturation
+    refraction: 1.15, // how far the rim bends the page (0 turns the lens off)
     dispersion: 0.75, // chromatic edge prism tint
     specular: 1,      // glass specular rim highlight
-    lite: false,      // true disables the chromatic prism layer on lower-end GPUs
+    lite: false,      // true leaves out the lens and the prism edge
   }}
 >
 ```
+
+With `quality: "auto"` the glass picks what the browser can do smoothly:
+
+| Where | Look |
+| --- | --- |
+| Chromium on a capable device | Lens: the page bends at the rim |
+| Safari, Firefox, in-app webviews, mid-range devices, data saver | Blur and extra colour |
+| Very weak devices, `prefers-reduced-transparency`, `prefers-contrast: more` | Solid surface |
+| Forced colours | System colours with a border |
+
+Style it with CSS tokens: `--island-glass-tint`, `--island-glass-blur`, `--island-glass-lens-blur`, `--island-glass-saturation`, `--island-glass-specular`, `--island-glass-fg`, `--island-glass-fg-muted`, `--island-glass-rim`, `--island-glass-rim-soft`, `--island-glass-shadow` and `--island-glass-text-shadow`.
+
+Glass needs the page behind it. Do not put `opacity`, `filter`, `mask` or `view-transition-name` on a parent of the island or the toaster.
 
 The reusable `<IslandGlassBackdrop>` component is also exported if you build custom toast engines or floating chrome matching `@upstand/island`'s optical surface.
 
@@ -246,6 +260,29 @@ Set `visibility="notifications"` to use the island for toasts and nothing else. 
 ```
 
 Change it at runtime with `island.setVisibility("notifications")`, or override one island with `<Island visibility="always" />`.
+
+## States
+
+The island is in exactly one phase at a time. Earlier rows win:
+
+| Phase | When |
+| --- | --- |
+| `toast` | A toast is shown, or is still morphing back into the island |
+| `hidden` | `visibility="notifications"` |
+| `expanded` | A panel is open |
+| `docked` | `mode="dock"` |
+| `compact` | Something is busy |
+| `resting` | None of the above |
+
+Read it with `useIslandPhase()`, `store.getSnapshot().phase`, the `"phase"` event, or style `[data-island][data-phase="compact"]`.
+
+### Toast rules
+
+- **Same id** updates the toast in place and restarts its timer.
+- **`strategy`**: `"replace"` (default) swaps the toast, `"queue"` makes new ones wait, `"stack"` shows the new one and brings the covered one back with the time it had left (at least 1.5 s).
+- **`priority`**: a toast never interrupts one with a higher priority; it waits instead.
+- **Timers** stop while the toast is hovered, focused or opened by hand, and while the page is in a background tab.
+- **Promises** show their result even if the loading toast was replaced, but not if the person dismissed it.
 
 ## Full RTL Support
 
@@ -309,6 +346,7 @@ island.setVisibility("notifications");   // toasts only
 | `important` | `boolean` | Assertive live announcement (default for `"error"`). |
 | `dismissible` | `boolean` | Enables close button & swipe-to-dismiss. Default `true`. |
 | `data` | `Record<string, unknown>` | Arbitrary payload passed through to custom engines. |
+| `priority` | `number` | Higher wins (default `0`). Lower ones wait. |
 | `onDismiss` | `(toast, reason) => void` | `reason`: `"timeout" \| "user" \| "swipe" \| "replaced" \| "overflow" \| "api"`. |
 
 ## React Reference
@@ -318,8 +356,8 @@ island.setVisibility("notifications");   // toasts only
 | Prop | Default | Description |
 | --- | --- | --- |
 | `store` | shared store | Provide an isolated store from `createIslandStore()`. |
-| `strategy` | `"replace"` | `"replace"` morphs active toast; `"queue"` queues toasts sequentially. |
-| `maxQueue` | `3` | Maximum waiting toasts under `"queue"`. |
+| `strategy` | `"replace"` | `"replace"`, `"queue"` or `"stack"` (see Toast rules). |
+| `maxQueue` | `3` | Maximum waiting toasts; lowest priority, then oldest, is dropped. |
 | `durations` | `{}` | Default durations per `IslandToastType`. |
 | `onHaptic` | | `(kind: "success" \| "error" \| "warning" \| "light" \| "selection") => void`. |
 | `position` | `"top-center"` | Global anchor (`top-left`, `top-center`, `top-right`, `bottom-left`, `bottom-center`, `bottom-right`). |
@@ -350,7 +388,7 @@ island.setVisibility("notifications");   // toasts only
 | `hideOnToast` | Default `true`. Fades and marks `<Island>` `inert` while a toast takes over. |
 | `busyFallbackLabel` | Screen-reader status text used when busy without a label. |
 | `position`, `mode`, `surface`, `glass`, `motion`, `dir`, `theme`, `roundness` | Optional per-component overrides over provider/store layout state. |
-| `autoMorph` | Default `true`. Enables native-refresh-rate width/height morphing for intrinsic content changes when no expanded panel is present. With an expanded panel, CSS grid tracks animate both dimensions so intermediate frames cannot feed back into the size spring. |
+| `autoMorph` | Default `true`. Springs width, height and corners when the content or the panel changes. When off, panels open with CSS transitions. |
 
 ### `<IslandToaster>`
 
@@ -371,7 +409,8 @@ Render `<IslandToaster />` once inside `<IslandProvider>`.
 
 | Hook | Returns / Purpose |
 | --- | --- |
-| `useIsland(selector?)` | Subscribes to `IslandState` (`busy`, `busyCount`, `busyLabel`, `toast`, `queue`, `slots`, layout fields). |
+| `useIsland(selector?)` | Subscribes to `IslandState` (`phase`, `busy`, `busyCount`, `busyLabel`, `toast`, `leaving`, `expanded`, `queue`, `slots`, layout fields). |
+| `useIslandPhase()` | The current phase. |
 | `useIslandApi()` | Imperative `island` API bound to the store in context. |
 | `useIslandBusy(active, label?)` | Keeps the island busy while `active` is `true`. |
 | `useIslandActivity()` | `{ busy, label }`. |
@@ -403,7 +442,7 @@ import { createSileoEngine, sileoEngine } from "@upstand/island/sileo";
 />
 ```
 
-To build a custom engine, accept `IslandToastEngineProps`, render `toast`, report dismissals via `store.dismiss(id, "user" | "swipe")`, call `store.pause()` / `store.resume()`, and optionally set `Engine.announces` (`"polite"` | `"all"`).
+To build a custom engine, accept `IslandToastEngineProps`, render `toast`, report dismissals via `store.dismiss(id, "user" | "swipe")`, call `store.pause()` / `store.resume()`, and optionally call `store.registerPresenter()` on mount and `store.exited(id)` after your exit animation (the island stays hidden until then), and set `Engine.announces` (`"polite"` | `"all"`).
 
 ## Core (`@upstand/island/core`)
 

@@ -10,6 +10,7 @@ import type {
   IslandHaptic,
   IslandLayoutState,
   IslandMode,
+  IslandPhase,
   IslandPosition,
   IslandState,
   IslandStoreOptions,
@@ -220,6 +221,11 @@ export function useIslandApi(): IslandApi<IslandReactToastOptions> {
 /** True while a toast owns the island (the island hands over to it). */
 export function useIslandToastActive(): boolean {
   return useIsland((state) => state.toast !== null);
+}
+
+/** What the island is right now: resting, compact, expanded, docked, a toast, or hidden. */
+export function useIslandPhase(): IslandPhase {
+  return useIsland((state) => state.phase);
 }
 
 /** Busy flag and the newest label. */

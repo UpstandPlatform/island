@@ -26,9 +26,12 @@
   --island-inset-x: calc(env(safe-area-inset-left, 0px) + 0.75rem);
 
   /* Live Liquid Glass palette tokens (Dark default) */
-  --island-glass-blur: 11px;
-  --island-glass-saturation: 1.85;
-  --island-glass-tint: rgb(18 18 28 / 0.46);
+  --island-glass-blur: 16px;
+  /* Blur under the bent rim: less, or there is nothing left to bend. */
+  --island-glass-lens-blur: 4px;
+  --island-glass-saturation: 1.8;
+  --island-glass-specular: 1;
+  --island-glass-tint: rgb(18 18 24 / 0.66);
   --island-glass-fg: rgb(255 255 255 / 0.96);
   --island-glass-fg-muted: rgb(255 255 255 / 0.84);
   --island-glass-rim: rgb(255 255 255 / 0.4);
@@ -55,7 +58,7 @@
   --island-ring: rgb(255 255 255 / 0.12);
   --island-shadow: 0 8px 24px -6px rgb(0 0 0 / 0.45);
 
-  --island-glass-tint: rgb(18 18 28 / 0.46);
+  --island-glass-tint: rgb(18 18 24 / 0.66);
   --island-glass-fg: rgb(255 255 255 / 0.96);
   --island-glass-fg-muted: rgb(255 255 255 / 0.84);
   --island-glass-rim: rgb(255 255 255 / 0.4);
@@ -73,7 +76,7 @@
     --island-ring: rgb(255 255 255 / 0.12);
     --island-shadow: 0 8px 24px -6px rgb(0 0 0 / 0.45);
 
-    --island-glass-tint: rgb(18 18 28 / 0.46);
+    --island-glass-tint: rgb(18 18 24 / 0.66);
     --island-glass-fg: rgb(255 255 255 / 0.96);
     --island-glass-fg-muted: rgb(255 255 255 / 0.84);
     --island-glass-rim: rgb(255 255 255 / 0.4);
@@ -91,7 +94,7 @@
   --island-ring: rgb(0 0 0 / 0.08);
   --island-shadow: 0 8px 24px -8px rgb(0 0 0 / 0.22);
 
-  --island-glass-tint: rgb(255 255 255 / 0.54);
+  --island-glass-tint: rgb(255 255 255 / 0.68);
   --island-glass-fg: rgb(13 13 18 / 0.95);
   --island-glass-fg-muted: rgb(16 16 22 / 0.82);
   --island-glass-rim: rgb(255 255 255 / 0.88);
@@ -109,7 +112,7 @@
     --island-ring: rgb(0 0 0 / 0.08);
     --island-shadow: 0 8px 24px -8px rgb(0 0 0 / 0.22);
 
-    --island-glass-tint: rgb(255 255 255 / 0.54);
+    --island-glass-tint: rgb(255 255 255 / 0.68);
     --island-glass-fg: rgb(13 13 18 / 0.95);
     --island-glass-fg-muted: rgb(16 16 22 / 0.82);
     --island-glass-rim: rgb(255 255 255 / 0.88);
@@ -139,6 +142,18 @@
   height: 100%;
   border-radius: inherit;
   overflow: hidden;
+  -webkit-backdrop-filter: blur(var(--island-glass-blur)) saturate(var(--island-glass-saturation));
+  backdrop-filter: blur(var(--island-glass-blur)) saturate(var(--island-glass-saturation));
+}
+
+/* Chromium bends the backdrop at the rim. The map is set once it is drawn. */
+:where([data-island-glass-backdrop][data-quality="lens"] [data-island-glass-layer][style*="--island-glass-lens"]) {
+  backdrop-filter: blur(var(--island-glass-lens-blur)) var(--island-glass-lens) saturate(var(--island-glass-saturation));
+}
+
+:where([data-island-glass-lens]) {
+  position: absolute;
+  pointer-events: none;
 }
 
 :where([data-island-glass-tint]) {
@@ -191,7 +206,71 @@
   height: 100%;
   overflow: visible;
   pointer-events: none;
-  filter: drop-shadow(0 3px 8px rgb(0 0 0 / 0.18));
+}
+
+:where([data-island-glass-shadow]) {
+  filter: drop-shadow(0 8px 14px rgb(0 0 0 / 0.26));
+}
+
+/* Plain surface: weak devices, and people who ask for less transparency. */
+:where([data-island-glass-backdrop][data-quality="solid"] [data-island-glass-layer]) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+:where([data-island-glass-backdrop][data-quality="solid"] [data-island-glass-tint]) {
+  background: var(--island-bg);
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :where([data-island-glass-tint]) {
+    background: var(--island-bg);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  [data-island-glass-backdrop] [data-island-glass-layer][data-island-glass-layer] {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  [data-island-glass-backdrop] [data-island-glass-tint] {
+    background: var(--island-bg);
+  }
+  [data-island-glass-backdrop] :is([data-island-glass-sheen], [data-island-glass-prism]) {
+    display: none;
+  }
+  :where([data-island][data-surface="liquid-glass"]) {
+    box-shadow: 0 0 0 1px var(--island-ring);
+  }
+}
+
+/* Forced colours remove fills and shadows; a border keeps the shape visible. */
+@media (forced-colors: active) {
+  [data-island-glass-backdrop] [data-island-glass-layer][data-island-glass-layer] {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  [data-island-glass-backdrop] [data-island-glass-tint] {
+    background: Canvas;
+  }
+  [data-island-glass-backdrop] :is([data-island-glass-sheen], [data-island-glass-prism], [data-island-glass-shadow]) {
+    display: none;
+  }
+  [data-island][data-island],
+  [data-island-toast][data-island-toast] {
+    color: CanvasText;
+    text-shadow: none;
+  }
+  [data-island] {
+    border: 1px solid CanvasText;
+  }
+  [data-island-toast-path] {
+    fill: Canvas;
+    stroke: CanvasText;
+  }
+  [data-island-glass-edge] {
+    stroke: CanvasText;
+  }
 }
 
 /* ------------------------------- Island ------------------------------- */
@@ -258,6 +337,16 @@
   transition:
     opacity var(--island-duration) var(--island-ease),
     transform var(--island-duration) var(--island-ease),
+    background 180ms ease,
+    color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+/* Without the spring morph (reduced motion aside), corners follow the CSS timing. */
+:where([data-island]:not([data-auto-morph])) {
+  transition:
+    opacity var(--island-duration) var(--island-ease),
+    transform var(--island-duration) var(--island-ease),
     border-radius var(--island-duration) var(--island-ease),
     background 180ms ease,
     color 180ms ease,
@@ -303,6 +392,15 @@
   pointer-events: none;
   opacity: 0;
   transform: scale(1.12, 0.96);
+}
+
+/* The toast starts in, and ends in, exactly this shape: swap without a fade. */
+:where([data-island][data-handover]) {
+  transition: none;
+}
+
+:where([data-island][data-handover][data-hidden]) {
+  transform: none;
 }
 
 :where([data-island][data-position^="top-"]),
@@ -420,6 +518,88 @@
   transition: opacity 160ms ease;
 }
 
+:where([data-island-title]) {
+  position: relative;
+}
+
+/* Give the fading title the room the capsule still has. */
+:where([data-island][data-morphing] [data-island-title]:has(> [data-previous]):last-child) {
+  flex-grow: 1;
+  overflow: clip;
+}
+
+:where([data-island-title-text][data-previous]) {
+  position: absolute;
+  inset-inline-start: 0;
+  width: max-content;
+  overflow: visible;
+  animation: island-title-out 140ms ease forwards;
+}
+
+:where([data-island-title-text][data-previous] + [data-island-title-text]) {
+  animation: island-title-in 200ms ease 40ms backwards;
+}
+
+/* The island's content, fading over the toast it turns into (or back from). */
+:where([data-island-ghost]) {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 130ms ease;
+}
+
+:where([data-island-ghost][data-visible]) {
+  opacity: 1;
+  transition: opacity 180ms ease 70ms;
+}
+
+:where([data-island-ghost] > [data-island-content]) {
+  position: absolute;
+  top: 0;
+  left: var(--island-ghost-x, 50%);
+  min-width: 0;
+  max-width: none;
+  max-height: none;
+  translate: -50% 0;
+}
+
+:where([data-island-ghost][data-edge="bottom"] > [data-island-content]) {
+  top: auto;
+  bottom: 0;
+  flex-direction: column-reverse;
+}
+
+:where([data-island-ghost] *) {
+  animation: none !important;
+  transition: none !important;
+}
+
+:where([data-surface="liquid-glass"] [data-island-ghost] [data-island-title]) {
+  font-weight: 600;
+}
+
+:where([data-island-toast-header-stack]) {
+  transition: opacity 160ms ease;
+}
+
+:where([data-island-toast][data-state="closed"] :is([data-island-toast-header-stack], [data-island-toast-custom])) {
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+:where([data-island-toast-custom]) {
+  transition: opacity 180ms ease 60ms;
+}
+
+@starting-style {
+  :where([data-island-toast-custom], [data-island-toast-header-layer]) {
+    opacity: 0;
+  }
+}
+
 :where([data-island-title-text][data-hidden]) {
   opacity: 0;
 }
@@ -445,20 +625,68 @@
   grid-template-columns: 0fr;
   min-height: 0;
   opacity: 0;
-  transition:
-    grid-template-rows var(--island-collapse-duration, var(--island-duration)) var(--island-collapse-ease, var(--island-ease)),
-    grid-template-columns var(--island-collapse-duration, var(--island-duration)) var(--island-collapse-ease, var(--island-ease)),
-    opacity 160ms ease;
+  transition: opacity 120ms ease;
 }
 
 :where([data-island-expanded][data-open]) {
   grid-template-rows: 1fr;
   grid-template-columns: 1fr;
   opacity: 1;
+  transition: opacity 180ms ease 40ms;
+}
+
+/* Without the spring morph the panel's grid tracks animate in CSS. */
+:where([data-island]:not([data-auto-morph]) [data-island-expanded]) {
+  transition:
+    grid-template-rows var(--island-collapse-duration, var(--island-duration)) var(--island-collapse-ease, var(--island-ease)),
+    grid-template-columns var(--island-collapse-duration, var(--island-duration)) var(--island-collapse-ease, var(--island-ease)),
+    opacity 160ms ease;
+}
+
+:where([data-island]:not([data-auto-morph]) [data-island-expanded][data-open]) {
   transition:
     grid-template-rows var(--island-expand-duration, var(--island-duration)) var(--island-expand-ease, var(--island-ease)),
     grid-template-columns var(--island-expand-duration, var(--island-duration)) var(--island-expand-ease, var(--island-ease)),
     opacity 160ms ease;
+}
+
+/* While the capsule springs: the bar follows its width, and the panel keeps its
+   final size out of the flow, so its text is revealed and never reflows. */
+:where([data-island][data-morphing] [data-island-content]) {
+  width: 100%;
+  height: 100%;
+}
+
+:where([data-island][data-morphing] [data-island-expanded]) {
+  position: absolute;
+  top: calc(var(--island-height) + var(--island-panel-inset, 0px));
+  left: 50%;
+  width: var(--island-panel-width, 100%);
+  height: var(--island-panel-height, auto);
+  grid-template-rows: 1fr;
+  grid-template-columns: 1fr;
+  translate: -50% 0;
+}
+
+:where([data-island][data-morphing][data-position^="bottom-"] [data-island-expanded]) {
+  top: auto;
+  bottom: calc(var(--island-height) + var(--island-panel-inset, 0px));
+}
+
+:where([data-island][data-morphing][data-position$="-left"] [data-island-expanded]) {
+  left: 0;
+  translate: none;
+}
+
+:where([data-island][data-morphing][data-position$="-right"] [data-island-expanded]) {
+  right: 0;
+  left: auto;
+  translate: none;
+}
+
+/* A half-revealed title is cut by the shape, not by a travelling "…". */
+:where([data-island][data-morphing] [data-island-title-text]) {
+  text-overflow: clip;
 }
 
 :where([data-island-expanded-inner]) {
@@ -730,6 +958,7 @@
   left: 0;
   width: var(--island-toast-max-width);
   height: var(--island-height);
+  border-radius: var(--island-radius);
   visibility: hidden;
   pointer-events: none;
 }
@@ -789,11 +1018,14 @@
   top: 0;
   z-index: 2;
   height: var(--island-height);
+  box-sizing: border-box;
+  padding-inline: 5px;
   overflow: hidden;
   pointer-events: auto;
   display: flex;
   align-items: center;
-  justify-content: center;
+  /* From the start edge: the icon rides the edge and the text is revealed. */
+  justify-content: flex-start;
 }
 
 :where([data-island-toast-header-wrap][data-clickable]) {
@@ -812,7 +1044,6 @@
 :where([data-island-toast-header-layer="current"]) {
   position: relative;
   z-index: 1;
-  animation: island-header-enter 200ms var(--island-ease) both;
 }
 
 :where([data-island-toast-header-layer="prev"]) {
@@ -821,12 +1052,15 @@
   inset-inline-start: 0;
   z-index: 0;
   pointer-events: none;
-  animation: island-header-exit 160ms ease forwards;
+  opacity: 0;
+  transform: translateY(-2px);
 }
 
+/* Transitions, not keyframes: a swap that interrupts another continues its fade. */
 :where([data-island-toast-header-layer]) {
   min-width: 0;
   max-width: 100%;
+  transition: opacity 170ms ease, transform 170ms ease;
 }
 
 :where([data-island-toast-header]) {
@@ -847,7 +1081,7 @@
   width: 24px;
   height: 24px;
   border-radius: 9999px;
-  color: var(--_c);
+  color: color-mix(in oklch, var(--_c) 78%, var(--island-fg));
   background: color-mix(in oklch, var(--_c) 20%, transparent);
 }
 
@@ -982,7 +1216,8 @@
   inset-inline: 0;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 160ms ease 30ms;
+  /* Gone before the closing shape reaches the text. */
+  transition: opacity 70ms ease;
 }
 
 :where([data-island-toast-body][data-edge="top"]) {
@@ -996,6 +1231,7 @@
 :where([data-island-toast-body][data-open]) {
   pointer-events: auto;
   opacity: 1;
+  transition: opacity 160ms ease 30ms;
 }
 
 :where([data-island-toast-body-inner]) {
@@ -1039,7 +1275,7 @@
   font: inherit;
   font-size: 0.75rem;
   font-weight: 500;
-  color: var(--_c);
+  color: color-mix(in oklch, var(--_c) 62%, var(--island-fg));
   background: color-mix(in oklch, var(--_c) 16%, transparent);
   cursor: pointer;
   transition: background-color 150ms ease, transform 150ms ease;
@@ -1059,7 +1295,7 @@
   font: inherit;
   font-size: 0.75rem;
   font-weight: 500;
-  color: var(--_c);
+  color: color-mix(in oklch, var(--_c) 62%, var(--island-fg));
   background: color-mix(in oklch, var(--_c) 16%, transparent);
   cursor: pointer;
   text-align: center;
@@ -1155,14 +1391,13 @@
   to { opacity: 1; transform: translateY(0); }
 }
 
-@keyframes island-header-enter {
-  from { opacity: 0; transform: translateY(2px); }
-  to { opacity: 1; transform: translateY(0); }
+@keyframes island-title-in {
+  from { opacity: 0; }
 }
 
-@keyframes island-header-exit {
-  from { opacity: 1; transform: translateY(0); }
-  to { opacity: 0; transform: translateY(-2px); }
+@keyframes island-title-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
 }
 
 @keyframes island-spin {
@@ -1177,7 +1412,10 @@
     [data-island-progress],
     [data-island-expanded],
     [data-island-dock-item],
-    [data-island-toast-body]
+    [data-island-toast-body],
+    [data-island-toast-custom],
+    [data-island-toast-header-stack],
+    [data-island-toast-header-layer]
   ) {
     transition: none;
   }
@@ -1189,11 +1427,15 @@
   }
   :where(
     [data-island-busy-label],
+    [data-island-title-text],
     [data-island-toast-header-layer],
     [data-island-toast],
     [data-island-spin]
   ) {
     animation: none;
+  }
+  :where([data-island-title-text][data-previous]) {
+    display: none;
   }
   :where([data-island-toast-body][data-open]) {
     opacity: 1;

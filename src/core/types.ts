@@ -45,6 +45,18 @@ export type IslandTheme = "dark" | "light" | "system";
  */
 export type IslandVisibility = "always" | "notifications";
 
+/**
+ * What the island is right now. Exactly one phase holds at a time, in this
+ * order of precedence:
+ * `"toast"` (a toast owns the island, or is still morphing back), `"hidden"`
+ * (notifications-only), `"expanded"` (panel open), `"docked"` (dock mode),
+ * `"compact"` (a live activity runs), `"resting"`.
+ */
+export type IslandPhase = "hidden" | "resting" | "compact" | "expanded" | "toast" | "docked";
+
+/** Which rendering path Liquid Glass uses. `"auto"` picks per browser and device. */
+export type IslandGlassQuality = "auto" | "lens" | "blur" | "solid";
+
 /** Autopilot expand/collapse delays in ms, or boolean to enable/disable. */
 export type IslandAutopilot = boolean | { expand?: number; collapse?: number };
 
@@ -64,6 +76,11 @@ export interface IslandGlassOptions {
   tint?: string;
   /** Lightweight frosted glass without SVG refraction shaders. Default `false`. */
   lite?: boolean;
+  /**
+   * `"lens"` bends the backdrop at the rim (Chromium only), `"blur"` frosts it,
+   * `"solid"` draws a plain surface. Default `"auto"`.
+   */
+  quality?: IslandGlassQuality;
 }
 
 /** Class name overrides for sub-elements of a built-in toast. */
@@ -129,6 +146,11 @@ export interface IslandToastOptions {
   content?: unknown;
   /** Announce assertively (defaults to `true` for errors). */
   important?: boolean;
+  /**
+   * Higher wins (default `0`). A toast never interrupts one with a higher
+   * priority: it waits in the queue instead, whatever the strategy.
+   */
+  priority?: number;
   /** Allow swipe / close dismissal. Default `true`. */
   dismissible?: boolean;
   /** Override toast anchor position for this toast. */
@@ -171,7 +193,13 @@ export interface IslandState extends IslandLayoutState {
   busyLabel: string | null;
   /** The toast currently shown in the island, if any. */
   toast: IslandToast | null;
-  /** Toasts waiting their turn (only used with the `"queue"` strategy). */
+  /** The toast that was dismissed and is still morphing out, if any. */
+  leaving: IslandToast | null;
+  /** True while a mounted `<Island>` shows its expanded panel. */
+  expanded: boolean;
+  /** The one current state of the island. See `IslandPhase`. */
+  phase: IslandPhase;
+  /** Toasts waiting their turn, next one first. */
   queue: readonly IslandToast[];
   /** Newest value for each slot key. */
   slots: Readonly<Record<string, unknown>>;
@@ -181,8 +209,10 @@ export type IslandToastMessage<O extends IslandToastOptions = IslandToastOptions
 
 export interface IslandPromiseMessages<T, O extends IslandToastOptions = IslandToastOptions> {
   loading: IslandToastMessage<O>;
-  success: IslandToastMessage<O> | ((value: T) => IslandToastMessage<O>);
-  error: IslandToastMessage<O> | ((error: unknown) => IslandToastMessage<O>);
+  /** Return `null` from the function form to close the toast without a result. */
+  success: IslandToastMessage<O> | ((value: T) => IslandToastMessage<O> | null);
+  /** Return `null` from the function form to close the toast without a result. */
+  error: IslandToastMessage<O> | ((error: unknown) => IslandToastMessage<O> | null);
   /** Use this id for the toast (lets callers dismiss or update it). */
   id?: string;
 }
@@ -195,10 +225,11 @@ export interface IslandTimers {
 export interface IslandStoreOptions extends Partial<IslandLayoutState> {
   /**
    * `"replace"` (default): a new toast morphs the current one, like a single
-   * dynamic island. `"queue"`: toasts wait their turn.
+   * dynamic island. `"queue"`: toasts wait their turn. `"stack"`: a new toast
+   * shows at once and the one it covers returns afterwards with the time it had left.
    */
-  strategy?: "replace" | "queue";
-  /** Max toasts waiting in the queue; the oldest waiting one is dropped first. Default 3. */
+  strategy?: "replace" | "queue" | "stack";
+  /** Max toasts waiting; the lowest priority goes first, then the oldest. Default 3. */
   maxQueue?: number;
   /** Default durations per type in ms (`null` = sticky). */
   durations?: Partial<Record<IslandToastType, number | null>>;
@@ -215,5 +246,6 @@ export interface IslandEvents {
   dismiss: (toast: IslandToast, reason: IslandDismissReason) => void;
   busy: (state: { busy: boolean; label: string | null; count: number }) => void;
   layout: (layout: IslandLayoutState) => void;
+  phase: (phase: IslandPhase, previous: IslandPhase) => void;
   change: (state: IslandState) => void;
 }

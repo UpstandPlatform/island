@@ -6,6 +6,9 @@ import { createIslandApi, getDefaultIslandStore } from "./api";
 
 export { createIslandStore, DEFAULT_DURATIONS, DEFAULT_LAYOUT, EMPTY_ISLAND_STATE } from "./store";
 export type { IslandStore, IslandToastInput } from "./store";
+export { resolveIslandPhase } from "./phase";
+export { resolveGlassQuality } from "./glass";
+export type { IslandGlassCapabilities } from "./glass";
 export { createIslandApi, getDefaultIslandStore } from "./api";
 export type { IslandApi, IslandToastApi } from "./api";
 export { buildGooeyPath, computePillX } from "./gooey";

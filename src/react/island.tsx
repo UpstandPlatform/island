@@ -1,5 +1,7 @@
 import {
   forwardRef,
+  isValidElement,
+  useCallback,
   useEffect,
   useImperativeHandle,
   useRef,
@@ -31,7 +33,9 @@ import {
   useIslandToastActive,
 } from "./context";
 import { IslandGlassBackdrop } from "./glass";
-import { useAutoMorph, useIsomorphicLayoutEffect, useResolvedDarkTheme } from "./hooks";
+import { registerIsland } from "./handover";
+import { useIsomorphicLayoutEffect, useResolvedDarkTheme } from "./hooks";
+import { useIslandFlip, useIslandMorph } from "./morph";
 
 export interface IslandProps extends Omit<HTMLAttributes<HTMLDivElement>, "title" | "dir"> {
   /** Start slot: back button, avatar… */
@@ -67,7 +71,7 @@ export interface IslandProps extends Omit<HTMLAttributes<HTMLDivElement>, "title
   theme?: IslandTheme;
   /** Corner roundness in px when expanded or customized. */
   roundness?: number;
-  /** Smooth 120Hz width/height auto-morphing on content changes. Expanded panels animate both grid tracks in CSS. Default `true`. */
+  /** Spring the capsule's width, height and corners when its content or panel changes. Default `true`. */
   autoMorph?: boolean;
   /** `"notifications"` renders nothing, leaving only toasts. Inherits from provider/store. */
   visibility?: IslandVisibility;
@@ -118,6 +122,7 @@ const IslandCapsule = forwardRef<HTMLDivElement, Omit<IslandProps, "visibility">
   const ref = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const expandedRef = useRef<HTMLDivElement>(null);
+  const focusRef = useRef<HTMLElement | null>(null);
   useImperativeHandle(forwarded, () => ref.current as HTMLDivElement, []);
 
   const store = useIslandStore();
@@ -138,57 +143,38 @@ const IslandCapsule = forwardRef<HTMLDivElement, Omit<IslandProps, "visibility">
   const roundness = roundnessProp ?? config.roundness;
   const edges = getPositionEdges(position);
 
-  const hidden = hideOnToast && toastActive;
+  // Hidden until the leaving toast has morphed back into this shape.
+  const toastOwns = useIsland((state) => state.toast !== null || state.leaving !== null);
+  const hidden = hideOnToast && toastOwns;
   const showBusy = busy && !hidden;
   const isOpen = open && expanded !== undefined;
   const showProgress = progress === "auto" ? true : progress;
-  const morphEnabled = autoMorph && !motionAdapter.reduced;
+  const morphEnabled = autoMorph && !motionAdapter.reduced && motionAdapter.driver !== "css";
   const hasLeading = leading !== undefined && leading !== null && typeof leading !== "boolean";
   const hasTrailing = trailing !== undefined && trailing !== null && typeof trailing !== "boolean";
   const hasBadge = badge !== undefined && badge !== null && typeof badge !== "boolean";
-  const hasExpandedPanel = expanded !== undefined;
-  const [panelTransitioning, setPanelTransitioning] = useState(false);
-  const panelTransitionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const previousOpenRef = useRef(isOpen);
+  const [panelState, setPanelState] = useState({ open: isOpen, closing: false });
+  if (panelState.open !== isOpen) setPanelState({ open: isOpen, closing: !isOpen });
+  const closing = panelState.closing;
+  // A panel that loses its content while closing keeps the last one until it is gone.
+  const lastPanelRef = useRef<ReactNode>(expanded);
+  if (expanded !== undefined) lastPanelRef.current = expanded;
+  const panel = expanded ?? (closing ? lastPanelRef.current : undefined);
+  const hasExpandedPanel = panel !== undefined;
+  const onSettled = useCallback(() => {
+    setPanelState((state) => (state.closing ? { ...state, closing: false } : state));
+  }, []);
 
-  // The expanded slot animates both grid tracks. Observing its wrapper at the
-  // same time makes ResizeObserver retarget the outer spring from intermediate
-  // grid frames, so repeated open/close cycles can remain partially expanded.
-  // Keep capsule morphing enabled while closed and pause it for the grid track's
-  // open/close transition.
-  useAutoMorph(
-    ref,
-    contentRef,
-    motionAdapter,
-    morphEnabled && (!hasExpandedPanel || (!isOpen && !panelTransitioning)),
-  );
+  useIslandMorph({ outerRef: ref, contentRef, panelRef: expandedRef, adapter: motionAdapter, enabled: morphEnabled, open: isOpen, paused: hidden, onSettled });
+  useIslandFlip(anchorRef, ref, motionAdapter, position, mode);
 
   useIsomorphicLayoutEffect(() => {
-    if (!hasExpandedPanel || previousOpenRef.current === isOpen) return;
-    previousOpenRef.current = isOpen;
-    setPanelTransitioning(true);
-    if (panelTransitionTimerRef.current !== null) clearTimeout(panelTransitionTimerRef.current);
+    const el = ref.current;
+    if (!el || !hideOnToast) return;
+    return registerIsland(store, el);
+  }, [store, hideOnToast]);
 
-    const computed = typeof getComputedStyle === "function" && ref.current ? getComputedStyle(ref.current) : null;
-    const rawDuration = computed?.getPropertyValue(isOpen ? "--island-expand-duration" : "--island-collapse-duration").trim()
-      || computed?.getPropertyValue("--island-duration").trim()
-      || "300ms";
-    const numericDuration = Number.parseFloat(rawDuration);
-    const durationMs = Number.isFinite(numericDuration)
-      ? numericDuration * (rawDuration.endsWith("s") && !rawDuration.endsWith("ms") ? 1000 : 1)
-      : 300;
-    panelTransitionTimerRef.current = setTimeout(() => {
-      panelTransitionTimerRef.current = null;
-      setPanelTransitioning(false);
-    }, Math.max(0, durationMs) + 64);
-
-    return () => {
-      if (panelTransitionTimerRef.current !== null) {
-        clearTimeout(panelTransitionTimerRef.current);
-        panelTransitionTimerRef.current = null;
-      }
-    };
-  }, [hasExpandedPanel, isOpen]);
+  useEffect(() => (isOpen ? store.expand() : undefined), [store, isOpen]);
 
   // Keep the last limit during collapse so tall panel contents cannot grow
   // past the available space while the grid track animates closed.
@@ -200,7 +186,10 @@ const IslandCapsule = forwardRef<HTMLDivElement, Omit<IslandProps, "visibility">
     let frame: number | null = null;
     const updateAvailable = () => {
       frame = null;
-      const rect = anchor.getBoundingClientRect();
+      const box = anchor.getBoundingClientRect();
+      // Where the bar will rest, not where it is while it moves there.
+      const moved = parseFloat(anchor.style.translate.split(" ")[1] ?? "0") || 0;
+      const rect = { top: box.top - moved, bottom: box.bottom - moved, height: box.height };
       const top = viewport?.offsetTop ?? 0;
       const bottom = top + (viewport?.height ?? window.innerHeight);
       const available = edges.expandsDownward
@@ -228,7 +217,20 @@ const IslandCapsule = forwardRef<HTMLDivElement, Omit<IslandProps, "visibility">
   // and out of collapsed expanded content so keyboard Tab cannot enter it.
   useIsomorphicLayoutEffect(() => {
     const el = ref.current;
-    if (el) el.inert = hidden;
+    if (!el) return;
+    if (hidden) {
+      const active = document.activeElement;
+      focusRef.current = active instanceof HTMLElement && el.contains(active) ? active : null;
+    }
+    el.inert = hidden;
+    const back = focusRef.current;
+    if (!hidden && back) {
+      focusRef.current = null;
+      // Only when nothing else took the focus meanwhile.
+      if (back.isConnected && (document.activeElement === null || document.activeElement === document.body)) {
+        back.focus({ preventScroll: true });
+      }
+    }
   }, [hidden]);
 
   useIsomorphicLayoutEffect(() => {
@@ -266,6 +268,7 @@ const IslandCapsule = forwardRef<HTMLDivElement, Omit<IslandProps, "visibility">
         data-island-theme={explicitTheme ? theme : undefined}
         data-toast-active={toastActive ? "" : undefined}
         data-hidden={hidden ? "" : undefined}
+        data-phase={hidden ? "toast" : isOpen ? "expanded" : mode === "dock" ? "docked" : showBusy ? "compact" : "resting"}
         data-busy={showBusy ? "" : undefined}
         data-open={isOpen ? "" : undefined}
         aria-hidden={hidden || undefined}
@@ -298,19 +301,8 @@ const IslandCapsule = forwardRef<HTMLDivElement, Omit<IslandProps, "visibility">
               data-island-expanded=""
               data-open={isOpen ? "" : undefined}
               aria-hidden={!isOpen || undefined}
-              onTransitionEnd={(event) => {
-                if (
-                  event.target !== event.currentTarget ||
-                  !event.propertyName.startsWith("grid-template-")
-                ) return;
-                if (panelTransitionTimerRef.current !== null) {
-                  clearTimeout(panelTransitionTimerRef.current);
-                  panelTransitionTimerRef.current = null;
-                }
-                setPanelTransitioning(false);
-              }}
             >
-              <div data-island-expanded-inner="">{expanded}</div>
+              <div data-island-expanded-inner="">{panel}</div>
             </div>
           )}
         </div>
@@ -325,15 +317,45 @@ export interface IslandTitleProps extends HTMLAttributes<HTMLSpanElement> {
   children?: ReactNode;
 }
 
+const TITLE_FADE_MS = 240;
+
+/** What tells two titles apart: the text itself, or the key of an element. */
+function titleKey(children: ReactNode): string | null {
+  if (typeof children === "string" || typeof children === "number") return String(children);
+  return isValidElement(children) && children.key !== null ? String(children.key) : null;
+}
+
 /** Title that crossfades to the newest busy label while the island is busy. */
 export function IslandTitle({ children, ...rest }: IslandTitleProps) {
   const toastActive = useIslandToastActive();
   const busy = useIsland((state) => state.busy) && !toastActive;
   const label = useIsland((state) => state.busyLabel);
   const swapping = busy && Boolean(label);
+
+  // Keep the previous title for the length of the crossfade.
+  const key = titleKey(children);
+  const [current, setCurrent] = useState({ key, seq: 0 });
+  const [previous, setPrevious] = useState<{ seq: number; node: ReactNode } | null>(null);
+  const shownRef = useRef<ReactNode>(children);
+  if (key !== current.key) {
+    setCurrent({ key, seq: current.seq + 1 });
+    if (key !== null && current.key !== null) setPrevious({ seq: current.seq, node: shownRef.current });
+  }
+  useIsomorphicLayoutEffect(() => {
+    shownRef.current = children;
+  });
+  useEffect(() => {
+    if (!previous) return;
+    const timer = setTimeout(() => setPrevious(null), TITLE_FADE_MS);
+    return () => clearTimeout(timer);
+  }, [previous]);
+
   return (
     <span data-island-title="" {...rest}>
-      <span data-island-title-text="" data-hidden={swapping ? "" : undefined}>{children}</span>
+      {previous && (
+        <span key={previous.seq} aria-hidden="true" data-island-title-text="" data-previous="">{previous.node}</span>
+      )}
+      <span key={current.seq} data-island-title-text="" data-hidden={swapping ? "" : undefined}>{children}</span>
       {swapping && (
         <span key={label} aria-hidden="true" data-island-busy-label="">{label}</span>
       )}

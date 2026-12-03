@@ -21,6 +21,11 @@ export interface IslandGooeyPathParams {
   roundness: number;
   /** Expand body downward (`top-*`, default `true`) or upward (`bottom-*`). */
   expandDownward?: boolean;
+  /**
+   * How far the body spreads past the pill: `1` (default) to the full width,
+   * `0` not at all, which is the plain rounded box of an island.
+   */
+  flare?: number;
   /** Optional edge flush-docking so the outer rim attaches seamlessly to the viewport edge. */
   dockedEdge?: IslandVerticalEdge | null;
 }
@@ -90,7 +95,7 @@ export function buildGooeyPath(params: IslandGooeyPathParams): string {
   const attachDeadzone = 2.0;
   const mergeH = Math.max(52.0, r * 3.4);
   const rawT = clamp((b - attachDeadzone) / Math.max(1, mergeH - attachDeadzone), 0, 1);
-  const widthT = rawT * rawT * (3.0 - 2.0 * rawT);
+  const widthT = rawT * rawT * (3.0 - 2.0 * rawT) * clamp(finite(params.flare ?? 1, 1), 0, 1);
 
   const bL = xl + (0 - xl) * widthT;
   const bR = xr + (w - xr) * widthT;

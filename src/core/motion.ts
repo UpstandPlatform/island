@@ -50,6 +50,8 @@ export interface IslandMotionCssConfig {
 export interface IslandMotionAdapter {
   readonly name: string;
   readonly reduced?: boolean;
+  /** `"css"` leaves morphing to stylesheet transitions (see `createCssMotion`). */
+  readonly driver?: "js" | "css";
   animate: (options: IslandMotionRunOptions) => IslandMotionHandle;
   /** Optional deterministic frame sampler for testing and CSS curve generation. */
   sample?: (params: {
@@ -542,6 +544,7 @@ export interface CssMotionOptions {
 export function createCssMotion(options: CssMotionOptions): IslandMotionAdapter {
   return {
     name: options.name ?? "css",
+    driver: "css",
     css: {
       duration: options.duration,
       easing: options.easing,

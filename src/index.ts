@@ -20,6 +20,7 @@ export {
   useIslandLayoutField,
   useIslandMode,
   useIslandMotion,
+  useIslandPhase,
   useIslandPosition,
   useIslandSlot,
   useIslandSlotValue,

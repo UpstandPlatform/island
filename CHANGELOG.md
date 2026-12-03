@@ -4,12 +4,43 @@ All notable changes to this package are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-04
+
 ### Added
 
+- Liquid Glass bends what is behind its rim (an SVG lens) in Chromium. Other browsers blur. Weak devices, `prefers-reduced-transparency`, `prefers-contrast: more` and forced colours get a solid surface. Choose with `glass.quality` (`"auto"`, `"lens"`, `"blur"`, `"solid"`).
+- New glass CSS tokens: `--island-glass-lens-blur` and `--island-glass-specular`. `--island-glass-blur` and `--island-glass-saturation` now take effect from CSS.
+- One state machine: `state.phase` is `"resting"`, `"compact"`, `"expanded"`, `"docked"`, `"toast"` or `"hidden"`. Read it with `useIslandPhase()`, the `"phase"` store event, `data-phase`, or `resolveIslandPhase()`.
+- Toast `priority`: a toast never interrupts one with a higher priority.
+- `strategy="stack"`: a covered toast comes back with the time it had left.
+- `state.leaving`, `store.registerPresenter()` and `store.exited()`: an engine can animate a toast out while the island stays hidden.
+- `store.expand()`, which `<Island open>` calls by itself.
+- Promise toasts: return `null` from `success` or `error` to close without a message.
+- `pause(reason)` / `resume(reason)`: each reason holds on its own. Toasts wait while the page is in a background tab.
 - `visibility="notifications"` on `IslandProvider` and `Island`, plus `island.setVisibility()`: show toasts only, with no resting island. The default stays `"always"`.
+- `driver: "css"` on motion adapters that leave morphing to the stylesheet (`createCssMotion` sets it).
+- `flare` in `buildGooeyPath`, and `resolveGlassQuality()`.
+
+### Changed
+
+- A toast grows out of the island's exact box and shrinks back into it, while the two contents cross-fade. Before, the island faded out and the toast faded in.
+- Opening and closing a panel is one spring on width, height and corners. It starts from the current size and speed, so it can be interrupted. The panel keeps its final layout and is revealed, so text does not stretch or wrap again.
+- A new position or mode moves the island and an open toast there instead of jumping.
+- Titles cross-fade when they change.
+- A closed toast has the island's own corner radius (`--island-radius`). It eases to `roundness` as the body opens.
+- A toast that replaces another keeps its element, so a pointer on it holds the new toast too.
+- The glass tint is stronger so text stays readable on busy pages.
 
 ### Fixed
 
+- Focus returns to the island, or to where it was, after a toast leaves.
+- The same message twice in a row is announced twice.
+- A promise toast no longer stays on its spinner when a message function throws.
+- A `NaN` duration uses the default; a very long one no longer closes at once.
+- An error thrown by an event handler or listener no longer stops the others.
+- Glass stays clear while a toast fades in (a faded parent hid the page from it), and its shadow matches the island's.
+- A panel whose content disappears while it closes stays until it is gone.
+- Action buttons and icons are readable on light solid surfaces.
 - A leaving toast keeps its own position, surface and motion instead of jumping to the defaults while it fades out.
 - A toast at a new position enters there instead of moving the old toast across the screen.
 - Re-showing a dismissed id during its exit animation shows the new content.
