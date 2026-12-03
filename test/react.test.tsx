@@ -213,3 +213,26 @@ describe("React SSR rendering", () => {
     expect(emptyHtml).toBe("");
   });
 });
+
+describe("notifications-only visibility", () => {
+  test("renders no resting island but keeps the toaster", () => {
+    const html = renderToStaticMarkup(
+      <IslandProvider store={createIslandStore()} visibility="notifications">
+        <IslandViewport><Island title="Inbox" /></IslandViewport>
+        <IslandToaster />
+      </IslandProvider>,
+    );
+    expect(html).not.toContain("data-island-anchor");
+    expect(html).not.toContain("Inbox");
+    expect(html).toContain('aria-live="polite"');
+  });
+
+  test("a single island can opt back in", () => {
+    const html = renderToStaticMarkup(
+      <IslandProvider store={createIslandStore()} visibility="notifications">
+        <Island title="Inbox" visibility="always" />
+      </IslandProvider>,
+    );
+    expect(html).toContain("data-island-anchor");
+  });
+});

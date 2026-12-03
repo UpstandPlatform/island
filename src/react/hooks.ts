@@ -78,45 +78,40 @@ export function useResolvedDirection(
  * explicit `theme`, ancestor `[data-island-theme]`, and OS `prefers-color-scheme`.
  */
 export function useResolvedDarkTheme(
-  theme: IslandTheme = "dark",
+  theme: IslandTheme | "inherit" = "dark",
   ref?: RefObject<HTMLElement | null>,
+  /** Set to false while the element behind `ref` is not mounted. */
+  mounted = true,
 ): boolean {
   const [isDark, setIsDark] = useState(() => theme !== "light");
 
   useIsomorphicLayoutEffect(() => {
-    if (theme === "dark") {
-      setIsDark(true);
-      return;
-    }
-    if (theme === "light") {
-      setIsDark(false);
-      return;
-    }
-    if (typeof window === "undefined") return;
-
-    const readSystemDark = () =>
-      typeof window.matchMedia === "function" ? window.matchMedia("(prefers-color-scheme: dark)").matches : true;
-
-    const readTheme = (): boolean => {
-      const ancestor = ref?.current?.closest("[data-island-theme]")?.getAttribute("data-island-theme");
-      if (ancestor === "light") return false;
-      if (ancestor === "dark") return true;
-      return readSystemDark();
-    };
-
-    const sync = () => setIsDark(readTheme());
-    sync();
+    if (theme === "dark" || theme === "light" || typeof window === "undefined") return;
 
     const mq = typeof window.matchMedia === "function" ? window.matchMedia("(prefers-color-scheme: dark)") : null;
-    if (!mq) return;
-    const onMq = () => sync();
-    if (typeof mq.addEventListener === "function") {
-      mq.addEventListener("change", onMq);
-      return () => mq.removeEventListener("change", onMq);
-    }
-    mq.addListener(onMq);
-    return () => mq.removeListener(onMq);
-  }, [theme, ref]);
+    const sync = () => {
+      const scope = ref?.current?.closest("[data-island-theme]")?.getAttribute("data-island-theme");
+      if (scope === "light" || scope === "dark") setIsDark(scope === "dark");
+      // With no theme anywhere, the stylesheet stays dark whatever the OS prefers.
+      else if (theme === "inherit" && scope !== "system") setIsDark(true);
+      else setIsDark(mq ? mq.matches : true);
+    };
+    sync();
+
+    const observer = typeof MutationObserver === "function" ? new MutationObserver(sync) : null;
+    observer?.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-island-theme"],
+      subtree: true,
+    });
+    if (mq && typeof mq.addEventListener === "function") mq.addEventListener("change", sync);
+    else mq?.addListener(sync);
+    return () => {
+      observer?.disconnect();
+      if (mq && typeof mq.removeEventListener === "function") mq.removeEventListener("change", sync);
+      else mq?.removeListener(sync);
+    };
+  }, [theme, ref, mounted]);
 
   return theme === "dark" ? true : theme === "light" ? false : isDark;
 }
@@ -330,6 +325,20 @@ export function useAutoMorph(
       return;
     }
 
+    const syncFromLayout = () => {
+      const box = getComputedStyle(inner);
+      syncSize(parseFloat(box.width) || 0, parseFloat(box.height) || 0);
+    };
+
+    // Content may have changed while a spring ran. Measure again without the
+    // animated size, so the difference is animated instead of snapping.
+    const onSettled = () => {
+      if (motion.isRunning("w") || motion.isRunning("h")) return;
+      outer.style.width = "";
+      outer.style.height = "";
+      syncFromLayout();
+    };
+
     const syncSize = (innerW: number, innerH: number) => {
       if (innerW <= 0 || innerH <= 0) return;
       const hRunning = animateHeight && motion.isRunning("h");
@@ -380,18 +389,16 @@ export function useAutoMorph(
 
       lastSizeRef.current = { width, height };
       if (dw >= 0.4) {
-        motion.animateTo("w", width, "morph");
+        motion.animateTo("w", width, "morph", { onComplete: onSettled });
       }
       if (animateHeight && dh >= 0.4) {
         const channel: IslandMotionChannel = height >= prev.height ? "expand" : "collapse";
-        motion.animateTo("h", height, channel);
+        motion.animateTo("h", height, channel, { onComplete: onSettled });
       }
     };
 
-    const rect = inner.getBoundingClientRect();
-    if (rect.width > 0 && rect.height > 0) {
-      syncSize(rect.width, rect.height);
-    }
+    // Layout size, not getBoundingClientRect(): a hidden island is scaled.
+    syncFromLayout();
 
     const observer = new ResizeObserver((entries) => {
       for (const entry of entries) {

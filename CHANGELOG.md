@@ -4,6 +4,24 @@ All notable changes to this package are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- `visibility="notifications"` on `IslandProvider` and `Island`, plus `island.setVisibility()`: show toasts only, with no resting island. The default stays `"always"`.
+
+### Fixed
+
+- A leaving toast keeps its own position, surface and motion instead of jumping to the defaults while it fades out.
+- A toast at a new position enters there instead of moving the old toast across the screen.
+- Re-showing a dismissed id during its exit animation shows the new content.
+- Swiping: the distance threshold can be reached, a tiny tap movement or a canceled gesture no longer dismisses, a pause before release no longer counts as a flick, and the next toast no longer inherits the drag offset. Long bodies scroll.
+- Auto-dismiss no longer gets stuck after a hovered or focused toast is replaced, or when paused at its deadline.
+- The frame loop no longer runs more than once per frame after chained animations.
+- Width changes that arrive during a morph animate instead of snapping.
+- Leaving toasts no longer catch the pointer.
+- `IslandToaster`'s `theme` prop applies to the default toast, and glass follows ancestor themes live.
+- Warning action buttons are readable on solid surfaces, long titles end in an ellipsis without hiding the close button, and `badge={null}` renders no dock badge.
+- Removed the hard-coded English label on the toast title button; `aria-expanded` carries the state.
+
 ## [0.2.3] - 2026-11-26
 
 ### Fixed

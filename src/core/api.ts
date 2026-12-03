@@ -10,6 +10,7 @@ import type {
   IslandToastMessage,
   IslandToastOptions,
   IslandToastType,
+  IslandVisibility,
 } from "./types";
 
 type ToastFn<O> = (message: string | O, options?: O) => string;
@@ -46,6 +47,8 @@ export interface IslandApi<O extends IslandToastOptions = IslandToastOptions> {
   setDir: (dir: IslandDirection) => void;
   /** Set palette theme (`"dark"`, `"light"`, or `"system"`). */
   setTheme: (theme: IslandTheme) => void;
+  /** Keep the resting island on screen (`"always"`) or show toasts only (`"notifications"`). */
+  setVisibility: (visibility: IslandVisibility) => void;
   readonly store: IslandStore;
 }
 
@@ -75,6 +78,7 @@ export function createIslandApi<O extends IslandToastOptions = IslandToastOption
     setSurface: (surface) => getStore().setSurface(surface),
     setDir: (dir) => getStore().setDir(dir),
     setTheme: (theme) => getStore().setTheme(theme),
+    setVisibility: (visibility) => getStore().setVisibility(visibility),
     get store() {
       return getStore();
     },

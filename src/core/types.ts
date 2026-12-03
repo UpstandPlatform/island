@@ -39,6 +39,12 @@ export type IslandDirection = "ltr" | "rtl" | "auto";
 /** Surface palette mode. */
 export type IslandTheme = "dark" | "light" | "system";
 
+/**
+ * When the island appears. `"always"`: the resting `<Island>` stays on screen.
+ * `"notifications"`: `<Island>` renders nothing, so only toasts appear.
+ */
+export type IslandVisibility = "always" | "notifications";
+
 /** Autopilot expand/collapse delays in ms, or boolean to enable/disable. */
 export type IslandAutopilot = boolean | { expand?: number; collapse?: number };
 
@@ -79,6 +85,7 @@ export interface IslandLayoutState {
   surface: IslandSurface;
   dir: IslandDirection;
   theme: IslandTheme;
+  visibility: IslandVisibility;
 }
 
 export interface IslandPositionEdges {

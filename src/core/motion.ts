@@ -297,7 +297,8 @@ function runTickLoop(timestamp: number) {
     }
     if (!keep) activeTicks.delete(tick);
   }
-  if (activeTicks.size > 0 && typeof requestAnimationFrame === "function") {
+  // A tick may have scheduled the next frame already; never run two loops.
+  if (rafId === null && activeTicks.size > 0 && typeof requestAnimationFrame === "function") {
     rafId = requestAnimationFrame(runTickLoop);
   }
 }

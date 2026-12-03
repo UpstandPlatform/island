@@ -16,6 +16,7 @@ import type {
   IslandSurface,
   IslandTheme,
   IslandToastStyles,
+  IslandVisibility,
 } from "../core/types";
 import { useIsomorphicLayoutEffect, usePrefersReducedMotion, useResolvedDirection } from "./hooks";
 import type { IslandReactToastOptions, IslandToastIcons } from "./types";
@@ -30,6 +31,7 @@ export interface IslandConfig {
   motion?: IslandMotionInput;
   dir?: IslandDirection;
   theme?: IslandTheme;
+  visibility?: IslandVisibility;
   roundness?: number;
   autopilot?: IslandAutopilot;
   icons?: IslandToastIcons;
@@ -58,7 +60,7 @@ export interface IslandProviderProps extends Omit<IslandStoreOptions, "now" | "t
   children?: ReactNode;
 }
 
-const LAYOUT_KEYS = ["position", "mode", "surface", "dir", "theme"] as const;
+const LAYOUT_KEYS = ["position", "mode", "surface", "dir", "theme", "visibility"] as const;
 
 /** Provides the island store and visual/motion defaults to hooks and components. */
 export function IslandProvider({
@@ -74,6 +76,7 @@ export function IslandProvider({
   motion,
   dir,
   theme,
+  visibility,
   roundness,
   autopilot,
   icons,
@@ -100,7 +103,7 @@ export function IslandProvider({
   // Sync layout props into store only when a prop changes (including initial mount),
   // so runtime imperative updates (`island.setPosition(...)`) are preserved across re-renders.
   useIsomorphicLayoutEffect(() => {
-    const incoming: Partial<IslandLayoutState> = { position, mode, surface, dir, theme };
+    const incoming: Partial<IslandLayoutState> = { position, mode, surface, dir, theme, visibility };
     const patch: Partial<IslandLayoutState> = {};
     let hasPatch = false;
     for (const key of LAYOUT_KEYS) {
@@ -116,11 +119,11 @@ export function IslandProvider({
     if (hasPatch) {
       resolved.configure(patch);
     }
-  }, [resolved, position, mode, surface, dir, theme]);
+  }, [resolved, position, mode, surface, dir, theme, visibility]);
 
   const config = useMemo<IslandConfig>(
-    () => ({ position, mode, surface, glass, motion, dir, theme, roundness, autopilot, icons, styles }),
-    [position, mode, surface, glass, motion, dir, theme, roundness, autopilot, icons, styles],
+    () => ({ position, mode, surface, glass, motion, dir, theme, visibility, roundness, autopilot, icons, styles }),
+    [position, mode, surface, glass, motion, dir, theme, visibility, roundness, autopilot, icons, styles],
   );
 
   return (

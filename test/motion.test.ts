@@ -1,3 +1,4 @@
+import { scheduleMotionTick } from "../src/core/motion";
 import { describe, expect, test } from "bun:test";
 
 import {
@@ -205,4 +206,27 @@ describe("pluggable motion adapters & presets", () => {
     expect(last).toBe(200);
     expect(finished).toBe(true);
   });
+});
+
+test("a tick scheduled from inside a tick does not start a second frame loop", () => {
+  const g = globalThis as Record<string, any>;
+  const saved = [g.requestAnimationFrame, g.cancelAnimationFrame];
+  let frames: ((t: number) => void)[] = [];
+  g.requestAnimationFrame = (fn: (t: number) => void) => frames.push(fn);
+  g.cancelAnimationFrame = () => { frames = []; };
+  try {
+    const stops: (() => void)[] = [];
+    // The first animation ends and starts another one, as a chained spring does.
+    scheduleMotionTick(() => {
+      stops.push(scheduleMotionTick(() => true));
+      return false;
+    });
+    const run = frames;
+    frames = [];
+    for (const fn of run) fn(0);
+    expect(frames.length).toBe(1);
+    for (const stop of stops) stop();
+  } finally {
+    [g.requestAnimationFrame, g.cancelAnimationFrame] = saved;
+  }
 });

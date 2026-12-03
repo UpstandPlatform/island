@@ -237,6 +237,16 @@ Switch `mode` between `"floating"` (pill capsule with edge inset) and `"dock"` (
 </IslandProvider>
 ```
 
+## Notifications only
+
+Set `visibility="notifications"` to use the island for toasts and nothing else. `<Island>` then renders nothing, so no bar, dock or busy indicator stays on screen. `<IslandToaster>` works as usual. The default is `"always"`.
+
+```tsx
+<IslandProvider visibility={userPrefs.showIsland ? "always" : "notifications"}>
+```
+
+Change it at runtime with `island.setVisibility("notifications")`, or override one island with `<Island visibility="always" />`.
+
 ## Full RTL Support
 
 Set `dir="auto"` (default, observes `<html dir>` / ancestor `[dir]` attributes live via `MutationObserver`), `"ltr"`, or `"rtl"`. Horizontal slot padding, progress sweeps, header truncation, close/action controls, and pill corner flow automatically adapt to reading direction, while viewport edge anchors (`*-left` / `*-right`) preserve physical screen coordinates so overlays stay where you placed them.
@@ -274,6 +284,7 @@ island.setMode("dock");
 island.setSurface("liquid-glass");
 island.setDir("rtl");
 island.setTheme("light");
+island.setVisibility("notifications");   // toasts only
 ```
 
 ### Toast Options
@@ -318,6 +329,7 @@ island.setTheme("light");
 | `motion` | `"bouncy"` | `IslandMotionPreset` or custom `IslandMotionAdapter`. |
 | `dir` | `"auto"` | `"ltr"`, `"rtl"`, or `"auto"`. |
 | `theme` | *(inherits)* | `"dark"`, `"light"`, or `"system"`. |
+| `visibility` | `"always"` | `"always"` or `"notifications"` (toasts only). |
 | `roundness` | `16` | Default corner/shoulder roundness in px. |
 | `autopilot` | `true` | Global toast expand/collapse timing policy. |
 | `icons` | | Custom `IslandToastIcons` (`success`, `error`, `warning`, `info`, `loading`, `action`). |

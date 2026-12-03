@@ -114,25 +114,33 @@ export function IslandToaster({
   const toast = useIsland((state) => state.toast);
   const reducedMotion = usePrefersReducedMotion();
 
+  // A leaving toast keeps its own position, surface and motion until it is gone.
+  const lastToastRef = useRef<IslandToast | null>(toast);
+  useIsomorphicLayoutEffect(() => {
+    if (toast) lastToastRef.current = toast;
+  }, [toast]);
+  const visual = toast ?? lastToastRef.current;
+
   const basePosition = useIslandLayoutField("position", positionProp);
   const baseSurface = useIslandLayoutField("surface", surfaceProp);
   const mode = useIslandLayoutField("mode", modeProp);
   const theme = useIslandLayoutField("theme", themeProp);
+  const explicitTheme = themeProp !== undefined || config.theme !== undefined || store.hasLayoutOverride("theme");
   const dir = useIslandDirection(dirProp);
 
-  const effectivePosition = toast?.position ?? basePosition;
-  const effectiveSurface = toast?.surface ?? baseSurface;
-  const effectiveGlass = toast?.glass ?? glassProp ?? config.glass;
-  const effectiveRoundness = toast?.roundness ?? roundnessProp ?? config.roundness ?? 16;
-  const effectiveAutopilot = toast?.autopilot ?? autopilotProp ?? config.autopilot ?? true;
+  const effectivePosition = visual?.position ?? basePosition;
+  const effectiveSurface = visual?.surface ?? baseSurface;
+  const effectiveGlass = visual?.glass ?? glassProp ?? config.glass;
+  const effectiveRoundness = visual?.roundness ?? roundnessProp ?? config.roundness ?? 16;
+  const effectiveAutopilot = visual?.autopilot ?? autopilotProp ?? config.autopilot ?? true;
   const motion = useMemo(
-    () => resolveMotionAdapter(toast?.motion ?? motionProp ?? config.motion, reducedMotion),
-    [toast?.motion, motionProp, config.motion, reducedMotion],
+    () => resolveMotionAdapter(visual?.motion ?? motionProp ?? config.motion, reducedMotion),
+    [visual?.motion, motionProp, config.motion, reducedMotion],
   );
   const effectiveIcons = icons ?? config.icons;
   const effectiveStyles = useMemo(
-    () => mergeStyles(mergeStyles(config.styles, stylesProp), toast?.styles),
-    [config.styles, stylesProp, toast?.styles],
+    () => mergeStyles(mergeStyles(config.styles, stylesProp), visual?.styles),
+    [config.styles, stylesProp, visual?.styles],
   );
 
   const edges = getPositionEdges(effectivePosition);
@@ -177,6 +185,7 @@ export function IslandToaster({
         motion={motion}
         dir={dir}
         theme={theme}
+        explicitTheme={explicitTheme}
         roundness={effectiveRoundness}
         inset={resolvedInset}
         insetX={resolvedInsetX}
@@ -204,6 +213,7 @@ const HEADER_EXIT_MS = 380;
 const SWIPE_DISMISS_PX = 28;
 const SWIPE_VELOCITY_PX_S = 350;
 const SWIPE_MAX_PX = 24;
+const SWIPE_STALE_MS = 100;
 
 interface HeaderLayer {
   key: string;
@@ -268,6 +278,7 @@ export const DefaultIslandToastEngine: IslandToastEngine = function DefaultIslan
   motion,
   dir,
   theme,
+  explicitTheme: explicitThemeProp,
   roundness,
   inset,
   insetX,
@@ -278,7 +289,8 @@ export const DefaultIslandToastEngine: IslandToastEngine = function DefaultIslan
   styles,
 }: IslandToastEngineProps) {
   const config = useIslandConfig();
-  const explicitTheme = config.theme !== undefined || store.hasLayoutOverride("theme");
+  const explicitTheme =
+    explicitThemeProp ?? (config.theme !== undefined || store.hasLayoutOverride("theme"));
   const toasterRef = useRef<HTMLDivElement>(null);
   const toastElRef = useRef<HTMLDivElement>(null);
   const solidSvgRef = useRef<SVGSVGElement>(null);
@@ -291,12 +303,12 @@ export const DefaultIslandToastEngine: IslandToastEngine = function DefaultIslan
   const customMeasureRef = useRef<HTMLDivElement>(null);
   const toastBodyId = useId();
 
-  const isDark = useResolvedDarkTheme(explicitTheme ? theme : "system", toasterRef);
   const edges = getPositionEdges(position);
   const expandDownward = edges.expandsDownward;
   const dockedEdge = mode === "dock" ? edges.vertical : null;
 
   const [shown, setShown] = useState<IslandToast | null>(toast);
+  const isDark = useResolvedDarkTheme(explicitTheme ? theme : "inherit", toasterRef, shown !== null);
   const [leaving, setLeaving] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [prevHeader, setPrevHeader] = useState<HeaderLayer | null>(null);
@@ -307,7 +319,8 @@ export const DefaultIslandToastEngine: IslandToastEngine = function DefaultIslan
   const leavingRef = useRef(false);
   const hoveredRef = useRef(false);
   const manualExpandedRef = useRef(false);
-  const pausedBySelfRef = useRef(false);
+  /** Why auto-dismiss is on hold; it resumes once nothing holds it. */
+  const holdsRef = useRef(new Set<"hover" | "focus" | "manual">());
   const headerSnapshotRef = useRef<HeaderLayer | null>(
     toast ? { key: headerKeyOf(toast), type: toast.type, title: toast.title, icon: toast.icon as ReactNode } : null,
   );
@@ -323,6 +336,16 @@ export const DefaultIslandToastEngine: IslandToastEngine = function DefaultIslan
   const measuredCustomHRef = useRef(DEFAULT_PILL_HEIGHT);
   const hasMeasuredPillRef = useRef(false);
   const dragFrameRef = useRef<number | null>(null);
+  const dragRef = useRef<{
+    startY: number;
+    lastY: number;
+    lastTime: number;
+    velocity: number;
+    delta: number;
+    moved: boolean;
+    startedOnHeader: boolean;
+    pointerId: number;
+  } | null>(null);
   const ignoreNextClickRef = useRef(false);
   const ignoreNextClickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -446,27 +469,19 @@ export const DefaultIslandToastEngine: IslandToastEngine = function DefaultIslan
   const motionCtrl = useMotionController(motion, applyFrame);
   motionCtrlRef.current = motionCtrl;
 
-  const pause = useCallback(() => {
-    if (pausedBySelfRef.current) return;
-    pausedBySelfRef.current = true;
+  const hold = useCallback((reason: "hover" | "focus" | "manual") => {
+    if (leavingRef.current) return;
+    holdsRef.current.add(reason);
     store.pause();
   }, [store]);
 
-  const resume = useCallback(() => {
-    if (!pausedBySelfRef.current) return;
-    pausedBySelfRef.current = false;
-    store.resume();
+  const release = useCallback((...reasons: ("hover" | "focus" | "manual")[]) => {
+    if (holdsRef.current.size === 0) return;
+    for (const reason of reasons) holdsRef.current.delete(reason);
+    if (holdsRef.current.size === 0) store.resume();
   }, [store]);
 
-  useEffect(
-    () => () => {
-      if (pausedBySelfRef.current) {
-        pausedBySelfRef.current = false;
-        store.resume();
-      }
-    },
-    [store],
-  );
+  useEffect(() => () => release("hover", "focus", "manual"), [release]);
 
   const setExpandedState = useCallback(
     (next: boolean, immediate = false) => {
@@ -527,7 +542,7 @@ export const DefaultIslandToastEngine: IslandToastEngine = function DefaultIslan
       if (collapseMs !== null) {
         timersRef.current.collapse = setTimeout(() => {
           delete timersRef.current.collapse;
-          if (!hoveredRef.current && !manualExpandedRef.current) {
+          if (!hoveredRef.current && !manualExpandedRef.current && holdsRef.current.size === 0) {
             setExpandedState(false);
           }
         }, collapseMs);
@@ -586,7 +601,7 @@ export const DefaultIslandToastEngine: IslandToastEngine = function DefaultIslan
       if (!shownRef.current) return;
       leavingRef.current = true;
       setLeaving(true);
-      resume();
+      release("hover", "focus", "manual");
       setExpandedState(false);
       motionCtrl.animateTo("entry", 0, "exit");
       const exitMs = motion.reduced ? 0 : (motion.css?.exitMs ?? 460);
@@ -607,7 +622,10 @@ export const DefaultIslandToastEngine: IslandToastEngine = function DefaultIslan
       return;
     }
 
-    const wasEmpty = isInitialMount || !shownRef.current;
+    const previous = shownRef.current;
+    // A toast anchored somewhere else enters there instead of dragging the old one across the screen.
+    const moved = Boolean(previous && previous.id !== toast.id && previous.position !== toast.position);
+    const wasEmpty = isInitialMount || !previous || moved;
     leavingRef.current = false;
     setLeaving(false);
 
@@ -621,6 +639,11 @@ export const DefaultIslandToastEngine: IslandToastEngine = function DefaultIslan
       };
       shownRef.current = toast;
       setShown(toast);
+      expandedRef.current = false;
+      manualExpandedRef.current = false;
+      setExpanded(false);
+      setPrevHeader(null);
+      motionCtrl.setImmediate("entry", 0);
       motionCtrl.setImmediate("bodyHeight", 0);
       motionCtrl.setImmediate("headerShift", 0);
       motionCtrl.setImmediate("dragY", 0);
@@ -630,10 +653,11 @@ export const DefaultIslandToastEngine: IslandToastEngine = function DefaultIslan
     }
 
     motionCtrl.animateTo("entry", 1, "enter");
+    // A swiped-away toast leaves its drag offset behind.
+    if (!dragRef.current || previous.id !== toast.id) motionCtrl.animateTo("dragY", 0, "dragReturn");
 
-    // Same toast revision? Still refresh autopilot/state cleanly.
-    const current = shownRef.current;
-    if (current && current.id === toast.id && current.version === toast.version) {
+    // Compare objects, not id + version: a toast re-shown while leaving restarts at version 0.
+    if (previous === toast) {
       return;
     }
 
@@ -648,7 +672,7 @@ export const DefaultIslandToastEngine: IslandToastEngine = function DefaultIslan
     } else {
       applyToastView(toast);
     }
-  }, [toast, clearTimers, motion.reduced, motion.css?.exitMs, motionCtrl, resume, setExpandedState, scheduleAutopilot, applyToastView]);
+  }, [toast, clearTimers, motion.reduced, motion.css?.exitMs, motionCtrl, release, setExpandedState, scheduleAutopilot, applyToastView]);
 
   // Clamp toast width cleanly to host container / viewport width so SVG coordinates always match 1:1.
   const hasShownToast = Boolean(shown);
@@ -783,16 +807,17 @@ export const DefaultIslandToastEngine: IslandToastEngine = function DefaultIslan
   });
 
   // Swipe-to-dismiss gesture with velocity tracking and spring snap-back.
-  const dragRef = useRef<{
-    startY: number;
-    lastY: number;
-    lastTime: number;
-    velocity: number;
-    delta: number;
-    moved: boolean;
-    startedOnHeader: boolean;
-    pointerId: number;
-  } | null>(null);
+  // Each toast gets its own element, and a removed element sends no leave, blur
+  // or pointerup. Drop what it held, or the next toast would never time out.
+  const shownId = shown?.id;
+  useIsomorphicLayoutEffect(() => {
+    return () => {
+      hoveredRef.current = false;
+      dragRef.current = null;
+      release("hover", "focus", "manual");
+    };
+  }, [shownId, release]);
+
   const towardEdge = expandDownward ? -1 : 1;
 
   const pureCustom = shown ? isPureCustomToast(shown) : false;
@@ -836,6 +861,9 @@ export const DefaultIslandToastEngine: IslandToastEngine = function DefaultIslan
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (!swipeToDismiss || !dismissible || leaving) return;
     if ((event.target as HTMLElement).closest("button,a,input,textarea,select")) return;
+    // Let a long body scroll instead of swiping the toast away.
+    const body = bodyInnerRef.current;
+    if (body?.contains(event.target as Node) && body.scrollHeight > body.clientHeight + 1) return;
     const now = performance.now();
     dragRef.current = {
       startY: event.clientY,
@@ -863,7 +891,8 @@ export const DefaultIslandToastEngine: IslandToastEngine = function DefaultIslan
     const raw = event.clientY - state.startY;
     if (Math.abs(raw) > 4) state.moved = true;
     const clamped = raw * towardEdge > 0 ? clamp(raw, -SWIPE_MAX_PX, SWIPE_MAX_PX) : clamp(raw * 0.22, -SWIPE_MAX_PX * 0.35, SWIPE_MAX_PX * 0.35);
-    state.delta = clamped;
+    // Dismiss on real travel: the visual offset stops short of the threshold.
+    state.delta = raw;
     motionCtrl.setImmediate("dragY", clamped);
     if (dragFrameRef.current === null && typeof requestAnimationFrame === "function") {
       dragFrameRef.current = requestAnimationFrame(() => {
@@ -894,9 +923,15 @@ export const DefaultIslandToastEngine: IslandToastEngine = function DefaultIslan
       }, 0);
     }
 
-    const velocityToward = state.velocity * towardEdge;
+    // The pointer may have rested before it was released.
+    const velocityToward = performance.now() - state.lastTime > SWIPE_STALE_MS ? 0 : state.velocity * towardEdge;
     const distToward = state.delta * towardEdge;
-    if (distToward >= SWIPE_DISMISS_PX || velocityToward >= SWIPE_VELOCITY_PX_S) {
+    if (
+      event.type === "pointerup" &&
+      state.moved &&
+      distToward > 0 &&
+      (distToward >= SWIPE_DISMISS_PX || velocityToward >= SWIPE_VELOCITY_PX_S)
+    ) {
       store.haptic("light");
       store.dismiss(shown.id, "swipe");
     } else {
@@ -917,13 +952,13 @@ export const DefaultIslandToastEngine: IslandToastEngine = function DefaultIslan
     const next = !expandedRef.current;
     manualExpandedRef.current = next;
     setExpandedState(next);
-    if (next) pause();
-    else resume();
+    if (next) hold("manual");
+    else release("manual");
   };
 
   const onBlur = (event: FocusEvent<HTMLDivElement>) => {
     if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-      resume();
+      release("focus", "manual");
     }
   };
 
@@ -980,7 +1015,7 @@ export const DefaultIslandToastEngine: IslandToastEngine = function DefaultIslan
               type="button"
               data-island-toast-title=""
               className={titleClassName}
-              aria-label={`${expanded ? "Hide" : "Show"} notification details: ${layer.title}`}
+              aria-label={layer.title ? undefined : plainText(shown) || undefined}
               aria-expanded={expanded}
               aria-controls={toastBodyId}
               disabled={leaving}
@@ -1033,20 +1068,24 @@ export const DefaultIslandToastEngine: IslandToastEngine = function DefaultIslan
         className={styles?.root}
         onPointerEnter={() => {
           hoveredRef.current = true;
-          pause();
+          hold("hover");
           if (hasBody && shown.type !== "loading" && !pureCustom && !leaving) {
             setExpandedState(true);
           }
         }}
-        onPointerLeave={() => {
+        onPointerLeave={(event) => {
           if (dragRef.current) return;
           hoveredRef.current = false;
-          resume();
+          if (event.pointerType === "mouse") release("hover", "manual");
+          else release("hover");
           if (!manualExpandedRef.current && !pureCustom && !leaving) {
             setExpandedState(false);
           }
         }}
-        onFocus={pause}
+        onFocus={(event) => {
+          // Keyboard focus only: a mouse click must not keep the toast open after the pointer leaves.
+          if (event.target.matches(":focus-visible")) hold("focus");
+        }}
         onBlur={onBlur}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
